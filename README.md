@@ -392,6 +392,7 @@ Backend (internal):
 - `GET /` → `{ "message": "Hello World from NestJS" }`
 - `GET /hello` → `{ "message": "Hello World from NestJS 👋", "timestamp": "..." }`
 - `GET /countdown` → `{ "label": "Booking hold expires in", "durationSeconds": 600, "serverTime": "...", "expiresAt": "..." }`
+- `GET /weather?lat=10.8231&lon=106.6297` → current Open-Meteo conditions for the coordinates (defaults to Ho Chi Minh City)
 - `GET /drive/files` → `{ "files": [{ "name", "size", "contentType", "createdAt", "url", "backendPath" }] }`
 - `POST /drive/upload` → multipart field `file` (PNG/JPEG/WebP/GIF, max 10 MB)
 - `GET /drive/files/:name` → raw image bytes
@@ -400,11 +401,13 @@ Browser-facing (same origin through Next.js):
 
 - `GET /api/hello`
 - `GET /api/countdown`
+- `GET /api/weather`
 - `GET /api/drive/files`
 - `POST /api/drive/upload`
 - `GET /drive/<name>` → image bytes (nginx static mount in Docker, Next.js proxy in local dev)
 
 The page shows the hello message and raw JSON, runs a 10-request performance
-check, ticks a live booking-hold countdown, and offers a picture upload gallery
-that reads the uploaded files back through nginx. Ports are `4100` (backend) and
+check, ticks a live booking-hold countdown, shows current weather from
+Open-Meteo through the NestJS backend, and offers a picture upload gallery that
+reads the uploaded files back through nginx. Ports are `4100` (backend) and
 `3100` (frontend) so they don't clash with the main project.

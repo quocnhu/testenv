@@ -472,6 +472,197 @@ pre {
   font-size: 10.5px;
 }
 
+/* Weather */
+
+.weather-card {
+  margin-top: 18px;
+  text-align: left;
+}
+
+.weather-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.weather-head h2 {
+  margin: 4px 0;
+  font-size: 16px;
+}
+
+.weather-head p {
+  margin: 0;
+  color: #8ea3c0;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.weather-endpoint {
+  margin-bottom: 12px;
+}
+
+.weather-locations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.weather-location {
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(4, 11, 22, 0.4);
+  color: #8ea3c0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.weather-location:hover {
+  color: #a5f3fc;
+  border-color: rgba(34, 211, 238, 0.3);
+}
+
+.weather-location-active {
+  color: #082f49;
+  background: linear-gradient(135deg, #22d3ee, #3b82f6);
+  border-color: transparent;
+}
+
+.weather-main {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: linear-gradient(
+    135deg,
+    rgba(8, 47, 73, 0.55),
+    rgba(4, 11, 22, 0.4)
+  );
+  border-radius: 14px;
+  padding: 18px;
+}
+
+.weather-icon {
+  font-size: 54px;
+  line-height: 1;
+  filter: drop-shadow(0 8px 18px rgba(34, 211, 238, 0.25));
+}
+
+.weather-reading {
+  min-width: 0;
+}
+
+.weather-temp {
+  color: #a5f3fc;
+  font-size: clamp(2.2rem, 9vw, 3.2rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.weather-temp span {
+  margin-left: 2px;
+  font-size: 0.45em;
+  font-weight: 700;
+  vertical-align: top;
+}
+
+.weather-condition {
+  margin-top: 6px;
+  color: #e8f0fb;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.weather-feels {
+  margin-top: 3px;
+  color: #6f87a8;
+  font-size: 11.5px;
+}
+
+.weather-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.weather-stats div {
+  background: rgba(4, 11, 22, 0.45);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+
+.weather-stats span {
+  display: block;
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #6f87a8;
+  font-weight: 700;
+}
+
+.weather-stats strong {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  color: #a5f3fc;
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: #6f87a8;
+  font-size: 10.5px;
+}
+
+.weather-meta a {
+  color: #67e8f9;
+  text-decoration: none;
+}
+
+.weather-meta a:hover {
+  text-decoration: underline;
+}
+
+.weather-empty {
+  margin: 0;
+}
+
+.weather-error {
+  margin: 0 0 10px;
+}
+
+@media (max-width: 520px) {
+  .weather-main {
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .weather-icon {
+    font-size: 42px;
+  }
+
+  .weather-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .weather-meta {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
 /* Drive gallery */
 
 .drive-card {

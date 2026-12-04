@@ -75,6 +75,7 @@ secrets. Locally, run `./publish.sh` from the testenv root.
 - `GET /`
 - `GET /hello`
 - `GET /countdown`
+- `GET /weather?lat=10.8231&lon=106.6297` — current Open-Meteo conditions
 - `GET /drive/files` — list uploaded pictures
 - `POST /drive/upload` — multipart `file` (PNG/JPEG/WebP/GIF, max 10 MB)
 - `GET /drive/files/:name` — raw picture bytes

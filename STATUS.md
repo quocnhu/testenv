@@ -8,8 +8,8 @@ Full Jenkins/webhook/deploy reference: `JENKINS_DEPLOY.md`.
 
 Minimal no-database demo:
 
-- `backend/`: NestJS on `4100`; `GET /`, `GET /hello`, `GET /countdown`, picture upload/read (`GET /drive/files`, `POST /drive/upload`, `GET /drive/files/:name`).
-- `frontend/`: Next.js on `3100`; calls same-origin `/api/*`, uploads through `/api/drive/upload`, previews from `/drive/<name>`.
+- `backend/`: NestJS on `4100`; `GET /`, `GET /hello`, `GET /countdown`, `GET /weather` (Open-Meteo), picture upload/read (`GET /drive/files`, `POST /drive/upload`, `GET /drive/files/:name`).
+- `frontend/`: Next.js on `3100`; calls same-origin `/api/*`, shows live weather from `/api/weather`, uploads through `/api/drive/upload`, previews from `/drive/<name>`.
 - Browser never calls the backend directly; nginx proxies `/` and `/api/*` to frontend, serves `/drive/` from the shared volume.
 
 ## Current state

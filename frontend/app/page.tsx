@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CountdownCard } from '@/components/countdown-card';
 import { DriveGallery } from '@/components/drive-gallery';
+import { WeatherCard } from '@/components/weather-card';
 import { HELLO_ENDPOINT } from '@/lib/api-url';
 
 interface HelloResponse {
@@ -261,6 +262,7 @@ export default function HomePage() {
       </section>
 
       <CountdownCard />
+      <WeatherCard />
       <DriveGallery />
     </main>
   );

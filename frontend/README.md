@@ -58,8 +58,9 @@ Publishing: every push to `main` runs
 secrets. Locally, run `./publish.sh` from the testenv root.
 
 The page shows the backend hello message, runs a 10-request performance check,
-displays a live booking-hold countdown, and lets you upload a picture to the
-backend `drive` folder and browse uploaded pictures.
+displays a live booking-hold countdown, shows live weather from the backend
+(Open-Meteo), and lets you upload a picture to the backend `drive` folder and
+browse uploaded pictures.
 
 ## Picture upload
 
