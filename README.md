@@ -19,17 +19,17 @@ testenv/
   jenkins/
     Dockerfile             Jenkins LTS + Docker CLI/Compose + plugins
     plugins.txt
-    init.groovy.d/         admin bootstrap
-    pipelines/             testenv-ci.groovy (CI/CD pipeline)
-    Jenkinsfile.example    SSH deploy example
-    Jenkinsfile.local-deploy.example
+    casc/jenkins.yaml      admin user, URL and security realm
+    pipelines/             testenv-ci.yaml (YAML pipeline)
     README.md
   scripts/
-    create-jenkins-job.sh       create/update the testenv-ci job
+    ci/                    pipeline shell steps (build/push/sync/deploy/smoke)
+    create-jenkins-job.sh  create/update the testenv-ci job
     create-jenkins-credential.sh  add/remove Jenkins credentials
     create-github-webhook.sh    add/update the GitHub repo webhook
+    github-bootstrap.sh    delete old repos, create/push the monorepo
+    trigger-jenkins.sh     run testenv-ci
     smoke-test.sh
-  Makefile                 up / build / jenkins-job / trigger / smoke
   docker-compose.yml
   .env / .env.example
   README.md
@@ -160,8 +160,8 @@ The Compose stack contains:
 - `backend` — NestJS, `:4100` internal only (`expose`, no host port)
 - `frontend` — Next.js, `:3100` internal only, proxies `/api/*` to backend
 - `nginx` — only public entrypoint: `:80` and `:443`, upstream `frontend:3100`, static `/drive/`
-- `certbot` — optional Let's Encrypt via Cloudflare DNS-01 (`CF_API_TOKEN`)
-- `cloudflared` — Cloudflare Tunnel for public HTTPS
+- `certbot` — optional Let's Encrypt via Cloudflare DNS-01, `cloudflare` profile
+- `cloudflared` — optional Cloudflare Tunnel, `cloudflare` profile
 - `jenkins` — LAN-only CI/CD (Docker CLI + host Docker socket)
 
 ### 1. Configure
@@ -171,6 +171,7 @@ Copy `.env.example` to `.env` and fill:
 ```env
 APP_DOMAIN=quocnhu.online
 CERTBOT_EMAIL=you@example.com
+DEPLOY_CLOUDFLARE=false
 CF_API_TOKEN=
 LAN_IP=192.168.100.200
 TUNNEL_TOKEN=
@@ -198,18 +199,17 @@ FRONTEND_TAG=latest
 
 Set immutable tags (`sha-...`, build number) in CI/CD for reproducible deploys.
 
-`CF_API_TOKEN` is optional when Cloudflare Tunnel provides public TLS. Set it
-to a Cloudflare API token with **Zone → DNS → Edit** for `quocnhu.online` if you
-also want a real certificate on the nginx origin (LAN domain access or a direct
-HTTPS origin): https://dash.cloudflare.com/profile/api-tokens.
+Cloudflare is optional and controlled by `DEPLOY_CLOUDFLARE`. Set it to
+`false` for a LAN-only stack (nginx self-signed certificate), or `true` to
+start the `cloudflared` and `certbot` profile services. The deployed `.env`
+currently uses the clean `testenv` tunnel created on 2026-12-04, with apex/www
+CNAMEs and ingress to `http://nginx:80`.
 
-`TUNNEL_TOKEN` is the token from Zero Trust → Networks → Tunnels. The tunnel
-ingress should route `quocnhu.online` and `www.quocnhu.online` to
-`http://nginx:80` (this repository already configures that for the `testenv`
-tunnel).
-
-DNS-01 is used so the certificate can be issued even while the domain is
-proxied through Cloudflare or behind a tunnel.
+`CF_API_TOKEN` needs **Zone → DNS → Edit** for `quocnhu.online` if you also
+want a real certificate on the nginx origin. DNS-01 lets the certificate be
+issued while the domain is proxied through Cloudflare or behind a tunnel.
+`TUNNEL_TOKEN` is the token from Zero Trust → Networks → Tunnels; its ingress
+should route the public hostnames to `http://nginx:80`.
 
 ### 2. Check and deploy
 
@@ -224,11 +224,10 @@ docker compose up -d
 Nginx uses `deploy/nginx/bootstrap.sh`. If no certificate exists yet it creates
 a 30-day self-signed certificate with SANs for `quocnhu.online`,
 `www.quocnhu.online`, `127.0.0.1` and `LAN_IP`, so HTTPS is available
-immediately (browsers warn for the self-signed cert). When certbot writes a
-Let's Encrypt certificate to `/etc/letsencrypt/live/$APP_DOMAIN`, nginx copies
-it and reloads within 30 seconds. If `CF_API_TOKEN`/`CERTBOT_EMAIL` are empty,
-certbot logs a clear message and idles instead of restarting; the stack still
-serves the self-signed fallback.
+immediately (browsers warn for the self-signed cert). With the `cloudflare`
+profile enabled, certbot can write a Let's Encrypt certificate to
+`/etc/letsencrypt/live/$APP_DOMAIN`; nginx copies it and reloads within 30
+seconds. Without the profile, nginx serves the self-signed fallback.
 
 Certificate data is stored in the named volume `testenv_certbot_conf`
 (`/etc/letsencrypt`). It survives `docker compose down` and container
@@ -244,23 +243,19 @@ docker run --rm \
   alpine tar czf /backup/certbot-conf-backup.tgz -C /data .
 ```
 
-### 4. Cloudflare Tunnel
+### 4. Cloudflare Tunnel (optional)
 
-For public access without opening ports on the router, the tunnel service runs
-with the stack:
+Enable the profile when `DEPLOY_CLOUDFLARE=true`:
 
 ```bash
-docker compose up -d
+docker compose --profile cloudflare up -d cloudflared certbot
 ```
 
-The tunnel is remotely configured to send `quocnhu.online` and
-`www.quocnhu.online` to `http://nginx:80`. Public TLS is provided by
-Cloudflare's edge certificate; the nginx self-signed/LE certificate is only
-used for direct origin or LAN-domain access.
-
-Plain HTTP is redirected to HTTPS for both the domain and direct LAN/IP
-access. The tunnel's origin request carries `X-Forwarded-Proto: https`, so it
-is proxied instead of redirected (redirecting it would loop).
+The tunnel should send the public hostnames to `http://nginx:80`. Public TLS is
+provided by Cloudflare's edge certificate; the nginx certificate is only used
+for direct origin or LAN access. Plain HTTP is redirected to HTTPS for the
+domain and LAN/IP access. The tunnel origin request carries
+`X-Forwarded-Proto: https`, so it is proxied instead of redirected.
 
 Logs:
 
@@ -285,10 +280,11 @@ deploying to another host:
   `testenv-ci` pipeline can run `cd "$TESTENV_WORKDIR"` and update
   `backend`/`frontend`/`nginx` directly against the physical host's Docker
   daemon.
-- Pipeline: `jenkins/pipelines/testenv-ci.groovy`, created with
-  `make jenkins-job`; trigger with `make trigger` or the GitHub webhook.
-- Examples: `jenkins/Jenkinsfile.local-deploy.example` (this host) and
-  `jenkins/Jenkinsfile.example` (SSH to another host)
+- Pipeline: `jenkins/pipelines/testenv-ci.yaml` (YAML, Pipeline As YAML
+  plugin), created with `./scripts/create-jenkins-job.sh`; trigger with
+  `./scripts/trigger-jenkins.sh` or the GitHub webhook.
+- Admin/security: `jenkins/casc/jenkins.yaml` (Configuration as Code); no
+  Jenkins Groovy init script.
 - Plugins and usage: `jenkins/README.md`
 
 Jenkins is not published through the Cloudflare hostname by default. If you
@@ -297,8 +293,9 @@ Cloudflare Access.
 
 ## Jenkins pipeline (GitHub push → deploy)
 
-The `testenv-ci` job is generated from `jenkins/pipelines/testenv-ci.groovy`.
-Full reference: `JENKINS_DEPLOY.md`. On a push to `main` it:
+The `testenv-ci` job is generated from `jenkins/pipelines/testenv-ci.yaml`
+using the Pipeline As YAML plugin. Full reference: `JENKINS_DEPLOY.md`. On a
+push to `main` it:
 
 1. Checks out the single `GITHUB_REPO_URL` repository (backend, frontend and
    deployment files).
@@ -308,8 +305,9 @@ Full reference: `JENKINS_DEPLOY.md`. On a push to `main` it:
 4. Refreshes the host deployment checkout (`$TESTENV_WORKDIR`) from `origin/main`
    when it is clean, so compose/nginx/Jenkins file changes are synced too.
 5. Runs `docker compose pull backend frontend` and
-   `docker compose up -d --wait --no-deps backend frontend nginx cloudflared certbot`.
+   `docker compose up -d --wait --no-deps backend frontend nginx`.
    Jenkins itself is excluded so a deploy cannot restart its own build.
+   Cloudflare is optional and disabled by default.
 6. Runs the health and `/api/hello` smoke test.
 
 Setup:
@@ -317,8 +315,8 @@ Setup:
 ```bash
 cd "testenv"
 docker compose up -d
-make jenkins-job      # create/update the testenv-ci job
-make trigger          # run once to activate the webhook trigger
+./scripts/create-jenkins-job.sh   # create/update the testenv-ci job
+./scripts/trigger-jenkins.sh      # run once to activate the webhook trigger
 ```
 
 Add this webhook to the testenv GitHub repository:
@@ -335,8 +333,16 @@ GITHUB_TOKEN=...
 ```
 
 ```bash
-make github-webhook              # create/update the repo webhook
+./scripts/create-github-webhook.sh
 ./scripts/create-github-webhook.sh --dry-run
+```
+
+To delete the old split repositories, create the new `testenv` repository,
+push the monorepo and install the webhook in one step:
+
+```bash
+# GITHUB_TOKEN=... in testenv/.env
+./scripts/github-bootstrap.sh
 ```
 
 `TESTENV_WEBHOOK_TOKEN` is in `.env`. Only the webhook paths
@@ -356,8 +362,8 @@ Jenkins credentials can also be added from the CLI:
 The supplied pipeline reuses the host Docker config, so a Docker Hub
 credential is optional.
 
-Verify with `make smoke`, `docker compose ps`, and the Jenkins **Build
-History**. The deploy stays on the host and does not restart Jenkins.
+Verify with `./scripts/smoke-test.sh`, `docker compose ps`, and the Jenkins
+**Build History**. The deploy stays on the host and does not restart Jenkins.
 
 ## Publishing images
 
@@ -365,16 +371,6 @@ Current images:
 
 - `nquocnhu95it/testbackend26:latest`
 - `nquocnhu95it/testfrontend26:latest`
-
-### GitHub Actions (legacy split-repo workflows)
-
-`backend/.github/workflows/docker-publish.yml` and
-`frontend/.github/workflows/docker-publish.yml` belong to the former split
-repositories. GitHub only runs workflows from the repository root
-(`.github/workflows`), so they are inert in the monorepo; Jenkins is the CI/CD
-path for this project. Keep the old split repos if you still want those
-workflows, or move a combined workflow to the root and add
-`DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` repository secrets.
 
 ### Local publishing
 

@@ -2,21 +2,25 @@
 
 _Last verified: 2026-12-04._
 
-This is the quick reference for the testenv CI/CD setup. The same details are
-in `README.md`, `STATUS.md`, and `jenkins/README.md`.
+Quick reference for the testenv CI/CD setup. The same details are in
+`README.md`, `STATUS.md`, and `jenkins/README.md`.
 
 ## Current state
 
 - Jenkins: `http://192.168.100.200:8081/` (LAN only)
   - user `admin`; password in `testenv/.env` (`JENKINS_ADMIN_PASSWORD`)
 - Jenkins job: `testenv-ci`
-- Verified builds: **#4–#9 SUCCESS**
-- Webhook-triggered builds: **#5, #7, #9 SUCCESS**
-- Docker Hub: `latest` + `build-4` … `build-9` for both images
-- Public site: `https://quocnhu.online` (Cloudflare edge TLS)
-- LAN site: `https://192.168.100.200` (self-signed SAN cert)
-- GitHub webhook: endpoint ready and verified with a simulated push; the
-  actual repo webhook is **pending** because `GITHUB_TOKEN` is empty.
+- Pipeline: `jenkins/pipelines/testenv-ci.yaml` (YAML, Pipeline As YAML plugin)
+- Jenkins configuration: `jenkins/casc/jenkins.yaml` (Configuration as Code)
+- The YAML pipeline has been validated by a real Jenkins build; it reached
+  the checkout stage. The checkout fails until the new GitHub repository is
+  created and pushed.
+- GitHub webhook: pending; `GITHUB_TOKEN` is empty and the new repository does
+  not exist yet.
+- Cloudflare: the old tunnels and DNS records were removed, then a fresh
+  `testenv` tunnel was created with apex/www CNAMEs and ingress
+  `http://nginx:80`. Public health/API return 200. `DEPLOY_CLOUDFLARE=true`
+  starts the `cloudflared` and `certbot` profile services.
 
 ## Single repository (monorepo)
 
@@ -25,22 +29,22 @@ The project lives in one repository (`GITHUB_REPO_URL`, default
 `deploy/`, `jenkins/` and `docker-compose.yml`. One push to `main` triggers one
 Jenkins build, which builds both images and deploys the stack.
 
-The old `testbackend26` / `testfrontend26` repos are no longer checked out by
-`testenv-ci`; archive or delete them (and their webhooks) once the monorepo is
-live.
+The old `testbackend26` / `testfrontend26` repos are no longer used. They can
+be deleted with `scripts/github-bootstrap.sh` once a GitHub token is set.
 
 ## One-deploy flow
 
 ```text
 GitHub push to main
-  -> https://quocnhu.online/generic-webhook-trigger/invoke?token=<TESTENV_WEBHOOK_TOKEN>
+  -> https://<APP_DOMAIN>/generic-webhook-trigger/invoke?token=<TESTENV_WEBHOOK_TOKEN>
   -> nginx (POST-only proxy)
-  -> Jenkins testenv-ci
+  -> Jenkins testenv-ci (YAML pipeline)
   -> checkout the single testenv repo (GITHUB_REPO_URL)
   -> build ./backend + ./frontend (latest + build-<N>)
   -> push both tags to Docker Hub
+  -> sync the clean host checkout
   -> docker compose pull backend frontend
-  -> docker compose up -d --wait --no-deps backend frontend nginx cloudflared certbot
+  -> docker compose up -d --wait --no-deps backend frontend nginx
   -> health + /api/hello smoke test
 ```
 
@@ -48,9 +52,9 @@ Jenkins is **excluded** from the deploy list so a build never restarts its own
 container. Update Jenkins separately:
 
 ```bash
-make build                 # rebuild jenkins image
+docker compose build jenkins
 docker compose up -d jenkins
-make jenkins-job           # update job/pipeline/trigger
+./scripts/create-jenkins-job.sh
 ```
 
 ## Commands
@@ -58,33 +62,40 @@ make jenkins-job           # update job/pipeline/trigger
 ```bash
 cd "testenv"
 
-make jenkins-job           # create/update testenv-ci + GenericTrigger
-make trigger               # run testenv-ci manually
-make smoke                 # public health + API check
-make github-webhook        # create/update the GitHub webhook (needs GITHUB_TOKEN)
-make up                    # start the full stack
-make logs                  # follow logs
+./scripts/create-jenkins-job.sh   # create/update testenv-ci (YAML pipeline)
+./scripts/trigger-jenkins.sh      # run testenv-ci manually
+./scripts/smoke-test.sh           # internal health/API check
+./scripts/create-github-webhook.sh  # create/update the GitHub webhook
+./scripts/github-bootstrap.sh     # delete old repos, create/push the monorepo
+docker compose up -d              # start the application stack
+docker compose logs -f --tail=100
 ```
 
-Credentials:
+`github-bootstrap.sh` needs `GITHUB_TOKEN` in `testenv/.env`. The token needs
+classic `repo` + `delete_repo` + `admin:repo_hook`, or equivalent fine-grained
+permissions. The script only deletes `testbackend26` / `testfrontend26` when
+`DELETE_OLD_REPOS=true` (the default).
 
-```bash
-./scripts/create-jenkins-credential.sh --id dockerhub \
-  --username nquocnhu95it --password-file /path/to/dockerhub-token
+## YAML pipeline
 
-./scripts/create-jenkins-credential.sh --id github-token \
-  --type secret --secret-file /path/to/github-token
+The job is created from `jenkins/pipelines/testenv-ci.yaml`; the setup script
+substitutes `__REPO_URL__` and `__WEBHOOK_TOKEN__` from `.env` and writes a
+Jenkins job using `PipelineAsYamlScriptFlowDefinition`. The pipeline calls the
+shell steps in `scripts/ci/`:
 
-./scripts/create-jenkins-credential.sh --id dockerhub --delete
-```
+| Script | Purpose |
+| --- | --- |
+| `scripts/ci/build.sh` | build backend/frontend images |
+| `scripts/ci/push.sh` | push `latest` + `build-<N>` |
+| `scripts/ci/sync-deploy-checkout.sh` | sync the clean host checkout |
+| `scripts/ci/deploy.sh` | pull and recreate the app services |
+| `scripts/ci/smoke-test.sh` | internal health and `/api/hello` |
 
-- Docker Hub auth is normally handled by mounting the host
-  `~/.docker/config.json` (`DOCKER_CONFIG_DIR`); a Jenkins Docker Hub
-  credential is optional.
-- The Jenkins `groovy` CLI command is enabled; the credential script uses it.
-  Create/delete was verified with temporary credentials.
+The sync step skips the reset when the host checkout is dirty, on another
+branch, or has unpushed commits. In that case the images still deploy with the
+current compose files.
 
-## GitHub webhook (remaining step)
+## GitHub webhook
 
 Add this to the single repository in `GITHUB_REPO_URL`
 (default `https://github.com/quocnhu/testenv.git`):
@@ -92,7 +103,7 @@ Add this to the single repository in `GITHUB_REPO_URL`
 - Settings → Webhooks → Add webhook
 - Payload URL:
   ```text
-  https://quocnhu.online/generic-webhook-trigger/invoke?token=<TESTENV_WEBHOOK_TOKEN>
+  https://<APP_DOMAIN>/generic-webhook-trigger/invoke?token=<TESTENV_WEBHOOK_TOKEN>
   ```
 - Content type: `application/json`
 - Event: Just the push event
@@ -105,37 +116,59 @@ GITHUB_TOKEN=...
 ```
 
 ```bash
-make github-webhook
+./scripts/create-github-webhook.sh
 ./scripts/create-github-webhook.sh --dry-run
 ```
 
 The token needs classic `admin:repo_hook` (or `repo`) scope, or fine-grained
 **Webhooks: read/write** access. Jenkins only triggers for `refs/heads/main`.
 
+## Cloudflare (optional)
+
+Cloudflare is optional. The `cloudflared` and `certbot` services are in the
+`cloudflare` profile. The deployed `.env` currently sets
+`DEPLOY_CLOUDFLARE=true`, so the Jenkins deploy starts them; set it to `false`
+for a LAN-only stack. With Cloudflare disabled, nginx serves its self-signed
+SAN certificate for LAN HTTPS.
+
+To rebuild or create a new tunnel later:
+
+1. Create the tunnel and DNS record in the Cloudflare dashboard or with `cf`.
+2. Set `TUNNEL_TOKEN`, `CF_API_TOKEN`, `CERTBOT_EMAIL` and
+   `DEPLOY_CLOUDFLARE=true` in `.env`.
+3. Start the profile:
+   ```bash
+   docker compose --profile cloudflare up -d cloudflared certbot
+   ```
+
 ## Key files
 
 | File | Purpose |
 | --- | --- |
-| `docker-compose.yml` | backend/frontend/nginx/certbot/cloudflared/jenkins |
+| `docker-compose.yml` | backend/frontend/nginx/jenkins + optional certbot/cloudflared profile |
 | `deploy/nginx/default.conf` | HTTPS, redirects, webhook routes |
 | `deploy/nginx/bootstrap.sh` | self-signed/LE certificate handling |
-| `deploy/certbot/entrypoint.sh` | Cloudflare DNS-01 issue/renew |
+| `deploy/certbot/entrypoint.sh` | optional Cloudflare DNS-01 issue/renew |
 | `jenkins/Dockerfile` | Jenkins + Docker CLI/Compose + plugins |
-| `jenkins/plugins.txt` | includes Generic Webhook Trigger |
-| `jenkins/init.groovy.d/01-admin.groovy` | admin bootstrap |
-| `jenkins/pipelines/testenv-ci.groovy` | CI/CD pipeline |
+| `jenkins/plugins.txt` | includes Pipeline As YAML + Configuration as Code |
+| `jenkins/casc/jenkins.yaml` | admin user, URL and security realm |
+| `jenkins/pipelines/testenv-ci.yaml` | CI/CD pipeline (YAML, no Groovy) |
 | `scripts/create-jenkins-job.sh` | create/update the job |
+| `scripts/trigger-jenkins.sh` | trigger the job |
 | `scripts/create-jenkins-credential.sh` | create/delete Jenkins credentials |
 | `scripts/create-github-webhook.sh` | GitHub API webhook setup |
-| `scripts/smoke-test.sh` | public health/API smoke test |
-| `Makefile` | up/build/jenkins-job/trigger/github-webhook/smoke |
+| `scripts/github-bootstrap.sh` | delete old repos, create/push the monorepo |
+| `scripts/smoke-test.sh` | smoke test |
 
 ## Security notes
 
 - Jenkins is LAN-only and has the host Docker socket; keep it admin-only.
 - Only `/generic-webhook-trigger/` and `/github-webhook/` are exposed through
   nginx; both are POST-only and protected by the webhook token.
-- Keep `.env` private; it contains the Jenkins password, tunnel token, webhook
-  token, and optionally a GitHub token.
-- The old root `cloudflared.service` is unused and can be disabled with
-  `sudo systemctl disable --now cloudflared`.
+- Keep `.env` private; it contains the Jenkins password, optional tunnel
+  credentials, webhook token, and optionally a GitHub token.
+- The old root `cloudflared.service` still retries a deleted tunnel token.
+  Disable it with:
+  ```bash
+  sudo systemctl disable --now cloudflared
+  ```

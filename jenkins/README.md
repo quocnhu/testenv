@@ -1,8 +1,8 @@
 # Jenkins
 
-Jenkins is part of the testenv Compose stack and is intended for CI/CD:
-build the backend/frontend images, push them to Docker Hub, and deploy the
-stack to another host over SSH.
+Jenkins is part of the testenv Compose stack and runs the CI/CD pipeline:
+build the backend/frontend images from one repository, push them to Docker Hub,
+sync the deployment checkout and recreate the application stack.
 
 ## Access
 
@@ -11,20 +11,20 @@ stack to another host over SSH.
 - Password: `JENKINS_ADMIN_PASSWORD` from `testenv/.env`
 - The root URL is set from `JENKINS_BASE_URL`.
 
-The container publishes `8081` only on `JENKINS_BIND_IP` (default
-`192.168.100.200`). Jenkins is deliberately not exposed on the public
-Cloudflare hostname.
+The admin account, URL and security realm are defined in
+`casc/jenkins.yaml` and applied by the Configuration as Code plugin. There is
+no Jenkins Groovy init script. The container publishes `8081` only on
+`JENKINS_BIND_IP` and is not exposed through Cloudflare by default.
 
 ## What is installed
 
-- Jenkins LTS with the plugins in `plugins.txt`:
-  Git, Pipeline, Docker Pipeline, Credentials Binding, SSH Agent, GitHub,
-  Stage View, Timestamper, Workspace Cleanup, Build Timeout,
-  Generic Webhook Trigger.
+- Jenkins LTS with the plugins in `plugins.txt`: Git, Pipeline, Docker
+  Pipeline, Credentials Binding, SSH Agent, GitHub, Stage View, Timestamper,
+  Workspace Cleanup, Build Timeout, Generic Webhook Trigger, Pipeline As YAML
+  and Configuration as Code.
 - Docker CLI 28.5.2 and Docker Compose v2.40.3, Git, OpenSSH client, curl.
-- The host Docker socket is mounted at `/var/run/docker.sock`, so Jenkins
-  can build/run containers with the host daemon. Verified with `docker ps`
-  inside the container.
+- The host Docker socket is mounted at `/var/run/docker.sock`, so Jenkins can
+  build/run containers with the host daemon.
 - The host `~/.docker/config.json` is mounted read-only at
   `/var/jenkins_home/.docker`, so `docker push` reuses the host Docker Hub
   login. Configure the path with `DOCKER_CONFIG_DIR` when moving hosts.
@@ -44,64 +44,37 @@ docker compose up -d jenkins
 docker compose logs -f jenkins
 ```
 
-The first start creates the admin account from `JENKINS_ADMIN_ID` /
-`JENKINS_ADMIN_PASSWORD` through `init.groovy.d/01-admin.groovy`. The
-`jenkins_home` volume keeps jobs, credentials and build history. Changing the
-password in `.env` later does not reset an existing account; use
+The `jenkins_home` volume keeps jobs, credentials and build history. Changing
+the admin password in `.env` later does not reset an existing account; use
 **Manage Jenkins → Users** or remove the volume for a fresh install.
 
-## Deploy the local stack from Jenkins
+## YAML pipeline (`testenv-ci`)
 
-The host Docker socket is mounted, so `docker` commands in Jenkins act on the
-**physical host**: containers, networks, ports and volumes are created on this
-machine. The project directory is also mounted at the same absolute path
-(`TESTENV_WORKDIR`), and the Docker Compose plugin is installed, so a pipeline
-can update the running stack directly:
-
-```groovy
-stage('Deploy local stack') {
-  steps {
-    sh '''
-      cd "$TESTENV_WORKDIR"
-      BACKEND_TAG=$IMAGE_TAG FRONTEND_TAG=$IMAGE_TAG docker compose pull backend frontend
-      BACKEND_TAG=$IMAGE_TAG FRONTEND_TAG=$IMAGE_TAG docker compose \
-        up -d --wait --wait-timeout 180 --no-deps backend frontend nginx cloudflared certbot
-    '''
-  }
-}
-```
-
-Do not include `jenkins` in that deploy command. Recreating the Jenkins
-container during a build would kill the running pipeline. Let
-`cloudflared` and `certbot` stay as they are unless you explicitly need to
-update them.
-
-A complete example is in `Jenkinsfile.local-deploy.example`. For deploying to
-a **different** machine, use the SSH-based example in `Jenkinsfile.example`
-instead.
-
-## GitHub push pipeline (`testenv-ci`)
-
-The reproducible job definition is `pipelines/testenv-ci.groovy`. It is
-created/updated by:
+The pipeline is defined in `pipelines/testenv-ci.yaml` and uses the
+**Pipeline As YAML** plugin. It is not a Groovy Jenkinsfile.
 
 ```bash
-cd "testenv"
-make jenkins-job
-make trigger      # first run activates the Generic Webhook Trigger
+./scripts/create-jenkins-job.sh   # create/update the testenv-ci job
+./scripts/trigger-jenkins.sh      # first run activates the webhook trigger
 ```
 
 Flow on a push to `main`:
 
-1. Checkout the single monorepo (`GITHUB_REPO_URL`).
+1. Check out the single monorepo (`GITHUB_REPO_URL`).
 2. Build `./backend` and `./frontend` images tagged `latest` and
    `build-<BUILD_NUMBER>`.
 3. Push both tags to Docker Hub.
-4. Sync the clean host deployment checkout and run `docker compose pull` +
-   `up -d --wait --no-deps backend frontend nginx cloudflared certbot`.
-5. Health and `/api/hello` smoke test.
+4. Sync the clean host deployment checkout (`$TESTENV_WORKDIR`).
+5. Pull and recreate `backend`, `frontend` and `nginx` with Compose.
+6. Run the internal health and `/api/hello` smoke tests.
 
-GitHub webhook (add to the single testenv repository):
+The pipeline shell steps are in `../scripts/ci/`. `DEPLOY_CLOUDFLARE=true`
+includes the `cloudflared` and `certbot` profile services; set it to `false`
+for a LAN-only deploy.
+
+## GitHub webhook
+
+Add this to the single testenv repository:
 
 - Payload URL: `https://<APP_DOMAIN>/generic-webhook-trigger/invoke?token=<TESTENV_WEBHOOK_TOKEN>`
 - Content type: `application/json`
@@ -110,19 +83,27 @@ GitHub webhook (add to the single testenv repository):
 
 `TESTENV_WEBHOOK_TOKEN` is stored in `testenv/.env`. nginx only proxies the
 webhook paths (`/generic-webhook-trigger/`, `/github-webhook/`); the Jenkins UI
-stays LAN-only. The deploy uses `--no-deps` and nginx resolves the Jenkins
-upstream at request time, so a deployment never recreates Jenkins.
+stays LAN-only.
 
-## Automate Jenkins configuration
+The GitHub **repository** webhook is not a Jenkins setting. Use the GitHub API
+with `GITHUB_TOKEN`:
 
-The Jenkins CLI (`/tmp/jenkins-cli.jar` inside the container) configures the
-Jenkins side:
+```env
+GITHUB_TOKEN=...
+```
 
-- `scripts/create-jenkins-job.sh` — creates/updates the `testenv-ci` job with
-  its inline pipeline and Generic Webhook Trigger.
-- `scripts/create-jenkins-credential.sh` — creates/updates `username-password`
-  or `secret text` credentials through the CLI `groovy` command. Secrets are
-  read from files, not process arguments.
+```bash
+./scripts/create-github-webhook.sh
+./scripts/create-github-webhook.sh --dry-run
+```
+
+The token needs classic `admin:repo_hook` (or `repo`) scope, or fine-grained
+**Webhooks: read/write** access.
+
+## Jenkins credentials
+
+The Jenkins CLI (`/tmp/jenkins-cli.jar` inside the container) configures
+credentials:
 
 ```bash
 ./scripts/create-jenkins-credential.sh --id dockerhub \
@@ -134,44 +115,8 @@ Jenkins side:
 ./scripts/create-jenkins-credential.sh --id dockerhub --delete
 ```
 
-The GitHub **repository** webhook is not a Jenkins setting, so the Jenkins CLI
-alone cannot create it. `scripts/create-github-webhook.sh` uses the GitHub API
-with `GITHUB_TOKEN` to create/update the hook on the repository named by
-`GITHUB_REPO_URL`:
-
-```env
-GITHUB_TOKEN=...
-```
-
-```bash
-make github-webhook
-./scripts/create-github-webhook.sh --dry-run
-```
-
-The token needs classic `admin:repo_hook` (or `repo`) scope, or fine-grained
-**Webhooks: read/write** access.
-
-## Suggested credentials
-
-Add these in **Manage Jenkins → Credentials → System → Global credentials**:
-
-- Docker Hub: **optional**. The `testenv-ci` job reuses the host Docker config
-  mounted via `DOCKER_CONFIG_DIR`. Add a `dockerhub` credential only if you
-  remove that mount or use the SSH example.
-- GitHub: a personal access token only if the repository is private.
-- Target server: an SSH username/private key for remote deployments.
-
-## Example pipeline
-
-Example pipelines live in the same folder:
-
-- `Jenkinsfile.example` checks out the monorepo, builds `./backend` and
-  `./frontend`, pushes both images and deploys over SSH.
-- `Jenkinsfile.local-deploy.example` builds the same images and deploys to the
-  local Compose stack at `$TESTENV_WORKDIR`.
-
-Both default to `https://github.com/quocnhu/testenv.git`; adjust the URL,
-credentials, host and paths for your environment.
+Docker Hub auth is normally handled by the mounted host Docker config, so the
+`dockerhub` credential is optional.
 
 ## Exposing Jenkins to the internet
 

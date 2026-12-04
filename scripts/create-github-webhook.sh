@@ -50,7 +50,7 @@ Create a token:
   - fine-grained: repository access + "Webhooks" read/write
 
 Then set GITHUB_TOKEN=... in testenv/.env and run:
-  make github-webhook
+  ./scripts/create-github-webhook.sh
 EOF
   exit 1
 fi

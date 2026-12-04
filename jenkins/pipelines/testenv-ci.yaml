@@ -1,0 +1,35 @@
+pipeline:
+  agent: any
+  options:
+    - "timestamps()"
+    - "buildDiscarder(logRotator(numToKeepStr: '20'))"
+  environment:
+    DOCKERHUB_USER: "nquocnhu95it"
+    VERSION: "build-${BUILD_NUMBER}"
+  triggers:
+    - "GenericTrigger(genericVariables: [[key: 'ref', value: '$.ref']], token: '__WEBHOOK_TOKEN__', causeString: 'Triggered by GitHub push', printContributedVariables: true, printPostContent: false, regexpFilterText: '$ref', regexpFilterExpression: 'refs/heads/main')"
+  stages:
+    - stage: Checkout
+      steps:
+        - deleteDir()
+        - "git url: '__REPO_URL__', branch: 'main'"
+
+    - stage: Build images
+      steps:
+        - sh './scripts/ci/build.sh'
+
+    - stage: Push images
+      steps:
+        - sh './scripts/ci/push.sh'
+
+    - stage: Sync deployment checkout
+      steps:
+        - sh './scripts/ci/sync-deploy-checkout.sh'
+
+    - stage: Deploy
+      steps:
+        - sh './scripts/ci/deploy.sh'
+
+    - stage: Smoke test
+      steps:
+        - sh './scripts/ci/smoke-test.sh'
