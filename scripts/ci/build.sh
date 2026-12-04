@@ -2,7 +2,7 @@
 set -euo pipefail
 
 : "${DOCKERHUB_USER:?DOCKERHUB_USER is required}"
-: "${VERSION:?VERSION is required}"
+VERSION="${VERSION:-build-${BUILD_NUMBER:-$(git rev-parse --short HEAD 2>/dev/null || echo local)}}"
 
 echo "Building $DOCKERHUB_USER/testbackend26:latest and :$VERSION"
 docker build \
