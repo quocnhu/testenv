@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Next.js build output
+.next/
+out/
+build/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Environment files (keep local; commit .env.example instead)
+.env
+.env.local
+.env.*.local
+
+# TypeScript build info
+*.tsbuildinfo
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

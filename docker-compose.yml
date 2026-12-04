@@ -1,0 +1,151 @@
+name: testenv
+
+services:
+  backend:
+    image: nquocnhu95it/testbackend26:${BACKEND_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      PORT: "4100"
+      CORS_ORIGINS: https://quocnhu.online,https://www.quocnhu.online,http://frontend:3100
+      DRIVE_DIR: /app/drive
+    volumes:
+      - drive_data:/app/drive
+    expose:
+      - "4100"
+    networks:
+      - testenv
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget -qO- http://127.0.0.1:4100/ >/dev/null || exit 1
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+
+  frontend:
+    image: nquocnhu95it/testfrontend26:${FRONTEND_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      API_URL: http://backend:4100
+    expose:
+      - "3100"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - testenv
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget -qO- http://127.0.0.1:3100/ >/dev/null || exit 1
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    configs:
+      - source: nginx_default
+        target: /etc/nginx/conf.d/default.conf
+      - source: nginx_bootstrap
+        target: /nginx-bootstrap.sh
+    volumes:
+      - certbot_conf:/etc/letsencrypt:ro
+      - drive_data:/var/www/drive:ro
+    depends_on:
+      frontend:
+        condition: service_healthy
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-quocnhu.online}
+      LAN_IP: ${LAN_IP:-}
+    command: ["/bin/sh", "/nginx-bootstrap.sh"]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget -qO- http://127.0.0.1/.well-known/health | grep -q ok
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    networks:
+      - testenv
+
+  certbot:
+    image: certbot/dns-cloudflare:latest
+    restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-quocnhu.online}
+      CERTBOT_EMAIL: ${CERTBOT_EMAIL}
+      CF_API_TOKEN: ${CF_API_TOKEN}
+    volumes:
+      - certbot_conf:/etc/letsencrypt
+    configs:
+      - source: certbot_entrypoint
+        target: /certbot-entrypoint.sh
+    entrypoint: ["/bin/sh", "/certbot-entrypoint.sh"]
+    networks:
+      - testenv
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}
+    depends_on:
+      nginx:
+        condition: service_started
+    networks:
+      - testenv
+
+  jenkins:
+    build: ./jenkins
+    image: testenv-jenkins:local
+    restart: unless-stopped
+    ports:
+      - "${JENKINS_BIND_IP:-127.0.0.1}:${JENKINS_PORT:-8081}:8080"
+    environment:
+      JENKINS_ADMIN_ID: ${JENKINS_ADMIN_ID:-admin}
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD}
+      JENKINS_URL: ${JENKINS_BASE_URL:-http://192.168.100.200:8081/}
+      TESTENV_WORKDIR: ${TESTENV_DIR:-.}
+      TESTENV_WEBHOOK_TOKEN: ${TESTENV_WEBHOOK_TOKEN:-change-me}
+      TZ: Asia/Ho_Chi_Minh
+    group_add:
+      - "${DOCKER_GID:-984}"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+      - "${DOCKER_CONFIG_DIR:-/home/nhunq/.docker}:/var/jenkins_home/.docker:ro"
+      - "${TESTENV_DIR:-.}:${TESTENV_DIR:-.}"
+    networks:
+      - testenv
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - curl -fsS http://127.0.0.1:8080/login >/dev/null || exit 1
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 90s
+
+configs:
+  nginx_default:
+    file: ./deploy/nginx/default.conf
+  nginx_bootstrap:
+    file: ./deploy/nginx/bootstrap.sh
+  certbot_entrypoint:
+    file: ./deploy/certbot/entrypoint.sh
+
+volumes:
+  certbot_conf:
+  drive_data:
+  jenkins_home:
+
+networks:
+  testenv:
+    driver: bridge

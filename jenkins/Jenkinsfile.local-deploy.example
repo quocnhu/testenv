@@ -1,0 +1,52 @@
+pipeline {
+  agent any
+
+  environment {
+    DOCKERHUB_USER = 'nquocnhu95it'
+    IMAGE_TAG = "${env.BUILD_NUMBER}"
+  }
+
+  stages {
+    stage('Checkout') {
+      steps {
+        dir('backend-src') {
+          git url: 'https://github.com/quocnhu/testbackend26.git', branch: 'main'
+        }
+        dir('frontend-src') {
+          git url: 'https://github.com/quocnhu/testfrontend26.git', branch: 'main'
+        }
+      }
+    }
+
+    stage('Build and push backend') {
+      steps {
+        sh 'docker build -t $DOCKERHUB_USER/testbackend26:$IMAGE_TAG ./backend-src'
+        withCredentials([usernamePassword(credentialsId: 'dockerhub', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+          sh 'echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin'
+          sh 'docker push $DOCKERHUB_USER/testbackend26:$IMAGE_TAG'
+        }
+      }
+    }
+
+    stage('Build and push frontend') {
+      steps {
+        sh 'docker build -t $DOCKERHUB_USER/testfrontend26:$IMAGE_TAG ./frontend-src'
+        withCredentials([usernamePassword(credentialsId: 'dockerhub', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+          sh 'echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin'
+          sh 'docker push $DOCKERHUB_USER/testfrontend26:$IMAGE_TAG'
+        }
+      }
+    }
+
+    stage('Deploy local stack') {
+      steps {
+        sh '''
+          cd "$TESTENV_WORKDIR"
+          BACKEND_TAG=$IMAGE_TAG FRONTEND_TAG=$IMAGE_TAG docker compose pull backend frontend
+          BACKEND_TAG=$IMAGE_TAG FRONTEND_TAG=$IMAGE_TAG docker compose \
+            up -d --wait --wait-timeout 180 --no-deps backend frontend nginx cloudflared certbot
+        '''
+      }
+    }
+  }
+}
