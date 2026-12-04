@@ -18,6 +18,17 @@ in `README.md`, `STATUS.md`, and `jenkins/README.md`.
 - GitHub webhook: endpoint ready and verified with a simulated push; the
   actual repo webhook is **pending** because `GITHUB_TOKEN` is empty.
 
+## Single repository (monorepo)
+
+The project lives in one repository (`GITHUB_REPO_URL`, default
+`https://github.com/quocnhu/testenv.git`). It contains `backend/`, `frontend/`,
+`deploy/`, `jenkins/` and `docker-compose.yml`. One push to `main` triggers one
+Jenkins build, which builds both images and deploys the stack.
+
+The old `testbackend26` / `testfrontend26` repos are no longer checked out by
+`testenv-ci`; archive or delete them (and their webhooks) once the monorepo is
+live.
+
 ## One-deploy flow
 
 ```text
@@ -25,8 +36,8 @@ GitHub push to main
   -> https://quocnhu.online/generic-webhook-trigger/invoke?token=<TESTENV_WEBHOOK_TOKEN>
   -> nginx (POST-only proxy)
   -> Jenkins testenv-ci
-  -> checkout both repos
-  -> build backend + frontend (latest + build-<N>)
+  -> checkout the single testenv repo (GITHUB_REPO_URL)
+  -> build ./backend + ./frontend (latest + build-<N>)
   -> push both tags to Docker Hub
   -> docker compose pull backend frontend
   -> docker compose up -d --wait --no-deps backend frontend nginx cloudflared certbot
@@ -50,7 +61,7 @@ cd "testenv"
 make jenkins-job           # create/update testenv-ci + GenericTrigger
 make trigger               # run testenv-ci manually
 make smoke                 # public health + API check
-make github-webhook        # create/update GitHub webhooks (needs GITHUB_TOKEN)
+make github-webhook        # create/update the GitHub webhook (needs GITHUB_TOKEN)
 make up                    # start the full stack
 make logs                  # follow logs
 ```
@@ -75,7 +86,8 @@ Credentials:
 
 ## GitHub webhook (remaining step)
 
-Add this to **both** `testbackend26` and `testfrontend26`:
+Add this to the single repository in `GITHUB_REPO_URL`
+(default `https://github.com/quocnhu/testenv.git`):
 
 - Settings → Webhooks → Add webhook
 - Payload URL:

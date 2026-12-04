@@ -38,6 +38,13 @@ testenv/
   publish.sh
 ```
 
+## Single repository
+
+The whole `testenv/` folder is one Git repository. `GITHUB_REPO_URL` (default
+`https://github.com/quocnhu/testenv.git`) is what Jenkins checks out on every
+push to `main`; it builds `./backend` and `./frontend` from that checkout.
+Do not initialize separate Git repositories inside `backend/` or `frontend/`.
+
 ## Run
 
 Install once:
@@ -174,7 +181,13 @@ JENKINS_BASE_URL=http://192.168.100.200:8081/
 JENKINS_BIND_IP=192.168.100.200
 JENKINS_PORT=8081
 DOCKER_GID=984
+
+GITHUB_REPO_URL=https://github.com/quocnhu/testenv.git
 ```
+
+`GITHUB_REPO_URL` is the single repository Jenkins checks out. It contains
+`backend/`, `frontend/` and the deployment files; one push triggers one build
+and one deploy.
 
 Optional image tags (useful for Jenkins):
 
@@ -287,13 +300,17 @@ Cloudflare Access.
 The `testenv-ci` job is generated from `jenkins/pipelines/testenv-ci.groovy`.
 Full reference: `JENKINS_DEPLOY.md`. On a push to `main` it:
 
-1. Checks out `quocnhu/testbackend26` and `quocnhu/testfrontend26`.
-2. Builds both images tagged `latest` and `build-<BUILD_NUMBER>`.
+1. Checks out the single `GITHUB_REPO_URL` repository (backend, frontend and
+   deployment files).
+2. Builds both images tagged `latest` and `build-<BUILD_NUMBER>` from
+   `./backend` and `./frontend`.
 3. Pushes both tags to Docker Hub using the mounted host Docker config.
-4. Runs `docker compose pull backend frontend` and
+4. Refreshes the host deployment checkout (`$TESTENV_WORKDIR`) from `origin/main`
+   when it is clean, so compose/nginx/Jenkins file changes are synced too.
+5. Runs `docker compose pull backend frontend` and
    `docker compose up -d --wait --no-deps backend frontend nginx cloudflared certbot`.
    Jenkins itself is excluded so a deploy cannot restart its own build.
-5. Runs the health and `/api/hello` smoke test.
+6. Runs the health and `/api/hello` smoke test.
 
 Setup:
 
@@ -304,21 +321,21 @@ make jenkins-job      # create/update the testenv-ci job
 make trigger          # run once to activate the webhook trigger
 ```
 
-Add this webhook to **both** GitHub repositories:
+Add this webhook to the testenv GitHub repository:
 
 - Payload URL: `https://<APP_DOMAIN>/generic-webhook-trigger/invoke?token=<TESTENV_WEBHOOK_TOKEN>`
 - Content type: `application/json`
 - Event: **Just the push event**
 - Jenkins filters to `refs/heads/main`
 
-Or create/update both webhooks automatically with a GitHub token:
+Or create/update the webhook automatically with a GitHub token:
 
 ```env
 GITHUB_TOKEN=...
 ```
 
 ```bash
-make github-webhook              # create/update both repos
+make github-webhook              # create/update the repo webhook
 ./scripts/create-github-webhook.sh --dry-run
 ```
 
@@ -349,21 +366,15 @@ Current images:
 - `nquocnhu95it/testbackend26:latest`
 - `nquocnhu95it/testfrontend26:latest`
 
-### GitHub Actions
+### GitHub Actions (legacy split-repo workflows)
 
-Each repo has `.github/workflows/docker-publish.yml`. Every push to `main`
-(and manual **Run workflow**) builds the image and pushes both `latest` and
-`sha-<commit>` to Docker Hub.
-
-Add these secrets in **both** GitHub repos under
-**Settings → Secrets and variables → Actions**:
-
-- `DOCKERHUB_USERNAME` = `nquocnhu95it`
-- `DOCKERHUB_TOKEN` = a Docker Hub access token with **Read & Write**
-  (Docker Hub → Account Settings → Personal access tokens)
-
-The workflow will fail until those secrets exist. Enable Actions if it is
-disabled for the repo.
+`backend/.github/workflows/docker-publish.yml` and
+`frontend/.github/workflows/docker-publish.yml` belong to the former split
+repositories. GitHub only runs workflows from the repository root
+(`.github/workflows`), so they are inert in the monorepo; Jenkins is the CI/CD
+path for this project. Keep the old split repos if you still want those
+workflows, or move a combined workflow to the root and add
+`DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` repository secrets.
 
 ### Local publishing
 

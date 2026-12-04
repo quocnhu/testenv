@@ -70,7 +70,7 @@ echo "Jenkins job '$JOB_NAME' is ready."
 echo "Run it once to activate the webhook trigger:"
 echo "  make trigger"
 echo
-echo "GitHub webhook URL (add to both repositories):"
+echo "GitHub webhook URL (add to ${GITHUB_REPO_URL:-https://github.com/quocnhu/testenv.git}):"
 echo "  https://${APP_DOMAIN:-quocnhu.online}/generic-webhook-trigger/invoke?token=${TESTENV_WEBHOOK_TOKEN}"
 echo
 echo "Jenkins URL: ${JENKINS_BASE_URL:-http://192.168.100.200:8081/}"

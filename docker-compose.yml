@@ -113,6 +113,7 @@ services:
       JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD}
       JENKINS_URL: ${JENKINS_BASE_URL:-http://192.168.100.200:8081/}
       TESTENV_WORKDIR: ${TESTENV_DIR:-.}
+      TESTENV_REPO_URL: ${GITHUB_REPO_URL:-https://github.com/quocnhu/testenv.git}
       TESTENV_WEBHOOK_TOKEN: ${TESTENV_WEBHOOK_TOKEN:-change-me}
       TZ: Asia/Ho_Chi_Minh
     group_add:

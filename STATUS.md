@@ -24,7 +24,7 @@ Minimal no-database demo:
 
 ## Required env
 
-- Compose root `.env`: `APP_DOMAIN`, `CERTBOT_EMAIL`, `CF_API_TOKEN` (optional now), `LAN_IP`, `TUNNEL_TOKEN`, optional `BACKEND_TAG`, `FRONTEND_TAG` (default `latest`), `JENKINS_ADMIN_ID`, `JENKINS_ADMIN_PASSWORD`, `JENKINS_BASE_URL`, `JENKINS_BIND_IP`, `JENKINS_PORT`, `DOCKER_GID`, `DOCKER_CONFIG_DIR`, `TESTENV_DIR`, `TESTENV_WEBHOOK_TOKEN`.
+- Compose root `.env`: `APP_DOMAIN`, `CERTBOT_EMAIL`, `CF_API_TOKEN` (optional now), `LAN_IP`, `TUNNEL_TOKEN`, optional `BACKEND_TAG`, `FRONTEND_TAG` (default `latest`), `JENKINS_ADMIN_ID`, `JENKINS_ADMIN_PASSWORD`, `JENKINS_BASE_URL`, `JENKINS_BIND_IP`, `JENKINS_PORT`, `DOCKER_GID`, `DOCKER_CONFIG_DIR`, `TESTENV_DIR`, `TESTENV_WEBHOOK_TOKEN`, `GITHUB_REPO_URL`.
 - `backend/.env` (local): `PORT=4100`, `CORS_ORIGINS=https://quocnhu.online,https://www.quocnhu.online,http://frontend:3100`, optional `DRIVE_DIR=./drive`.
 - Frontend runtime in Docker: `API_URL=http://backend:4100`.
 
@@ -37,9 +37,10 @@ Minimal no-database demo:
 - Certbot (`certbot/dns-cloudflare`) writes to `testenv_certbot_conf`. With no `CF_API_TOKEN`/`CERTBOT_EMAIL` it logs a clear message and idles instead of restart-looping.
 - Cloudflare Tunnel is the `cloudflared` Compose service; `docker compose up -d` starts it with the rest of the stack.
 - `jenkins` is a LAN-only CI/CD service built from `jenkins/Dockerfile`; it publishes `${JENKINS_BIND_IP}:${JENKINS_PORT}` (default `192.168.100.200:8081`), keeps jobs in `testenv_jenkins_home`, mounts `/var/run/docker.sock` and the host `DOCKER_CONFIG_DIR`, and preinstalls 85 plugins including Generic Webhook Trigger. The project directory is mounted at the same absolute path (`TESTENV_WORKDIR`). Admin credentials and root URL come from `.env`. Jenkins is not exposed through Cloudflare by default.
-- `testenv-ci` pipeline (`jenkins/pipelines/testenv-ci.groovy`, created with `make jenkins-job`): GitHub push → checkout both repos → build backend/frontend (`latest` + `build-<N>`) → push to Docker Hub → `docker compose pull` + `up -d --wait --no-deps backend frontend nginx cloudflared certbot` → health/API smoke test. One deploy reconciles the whole Compose application stack; Jenkins is intentionally excluded so it cannot restart its own build (update Jenkins separately with `make build && docker compose up -d jenkins`). Verified builds #4–#9: SUCCESS (including webhook-triggered #5, #7, #9); Docker Hub shows `latest` plus `build-4`…`build-9`; the app stack stays healthy and Jenkins is not recreated. `make smoke` checks `https://quocnhu.online` health + `/api/hello`.
+- `testenv-ci` pipeline (`jenkins/pipelines/testenv-ci.groovy`, created with `make jenkins-job`): GitHub push → checkout the single `GITHUB_REPO_URL` repository → build `./backend` and `./frontend` (`latest` + `build-<N>`) → push to Docker Hub → sync the clean host checkout (`$TESTENV_WORKDIR`) → `docker compose pull` + `up -d --wait --no-deps backend frontend nginx cloudflared certbot` → health/API smoke test. One deploy reconciles the whole Compose application stack; Jenkins is intentionally excluded so it cannot restart its own build (update Jenkins separately with `make build && docker compose up -d jenkins`). Verified builds #4–#9: SUCCESS (including webhook-triggered #5, #7, #9); Docker Hub shows `latest` plus `build-4`…`build-9`; the app stack stays healthy and Jenkins is not recreated. `make smoke` checks `https://quocnhu.online` health + `/api/hello`.
 - nginx proxies only `/generic-webhook-trigger/` and `/github-webhook/` to Jenkins (POST only, 25 MB body). Webhook: `https://quocnhu.online/generic-webhook-trigger/invoke?token=<TESTENV_WEBHOOK_TOKEN>`; Jenkins filters `refs/heads/main`.
-- Jenkins CLI automation: `scripts/create-jenkins-job.sh` (job + pipeline + trigger), `scripts/create-jenkins-credential.sh` (username/password or secret text via the CLI `groovy` command; create/delete verified with a temporary credential), and `scripts/create-github-webhook.sh` (`make github-webhook`; uses the GitHub API and needs `GITHUB_TOKEN` in `.env`). `GITHUB_TOKEN` is currently empty, so the GitHub-side webhook still needs the token or manual UI setup.
+- Repo layout: the project is a single monorepo. The old split repositories (`testbackend26`, `testfrontend26`) are no longer used by Jenkins.
+- Jenkins CLI automation: `scripts/create-jenkins-job.sh` (job + pipeline + trigger), `scripts/create-jenkins-credential.sh` (username/password or secret text via the CLI `groovy` command; create/delete verified with a temporary credential), and `scripts/create-github-webhook.sh` (`make github-webhook`; uses `GITHUB_REPO_URL` and the GitHub API and needs `GITHUB_TOKEN` in `.env`). `GITHUB_TOKEN` is currently empty, so the GitHub-side webhook still needs the token or manual UI setup.
 - Volumes: `testenv_certbot_conf`, `testenv_drive_data`, `testenv_jenkins_home`.
 
 ## Verify quickly
@@ -56,8 +57,8 @@ make smoke                                             # public health + API
 ```
 
 The Jenkins job must run once (`make trigger`) after `make jenkins-job` to
-activate the Generic Webhook Trigger. After that, a push to `main` on either
-GitHub repo triggers the full build/push/deploy pipeline.
+activate the Generic Webhook Trigger. After that, a push to `main` on the
+single testenv repository triggers the full build/push/deploy pipeline.
 
 ## Notes
 

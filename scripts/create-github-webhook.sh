@@ -28,7 +28,9 @@ if [ -z "${TESTENV_WEBHOOK_TOKEN:-}" ]; then
   exit 1
 fi
 
-repos=("testbackend26" "testfrontend26")
+REPO_URL="${GITHUB_REPO_URL:-https://github.com/quocnhu/testenv.git}"
+REPO="${GITHUB_REPO:-$(basename "$REPO_URL" .git)}"
+repos=("$REPO")
 
 if [ "$DRY_RUN" = "1" ]; then
   echo "Webhook URL: $WEBHOOK_URL"
@@ -124,4 +126,4 @@ PY
   fi
 done
 
-echo "Done. Push to main on either repo to trigger testenv-ci."
+echo "Done. Push to main on $OWNER/$REPO to trigger testenv-ci."

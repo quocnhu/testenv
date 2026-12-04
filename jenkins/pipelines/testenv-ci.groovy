@@ -1,3 +1,4 @@
+def repoUrl = env.TESTENV_REPO_URL ?: 'https://github.com/quocnhu/testenv.git'
 def webhookToken = env.TESTENV_WEBHOOK_TOKEN ?: 'testenv-gh-9f4c2a7d1e8b3c6f5a0d2e7b4c1f8a6d'
 
 properties([
@@ -35,20 +36,15 @@ pipeline {
     stage('Checkout') {
       steps {
         deleteDir()
-        dir('backend-src') {
-          git url: 'https://github.com/quocnhu/testbackend26.git', branch: 'main'
-        }
-        dir('frontend-src') {
-          git url: 'https://github.com/quocnhu/testfrontend26.git', branch: 'main'
-        }
+        git url: repoUrl, branch: 'main'
       }
     }
 
     stage('Build images') {
       steps {
         sh '''
-          docker build -t "$DOCKERHUB_USER/testbackend26:latest" -t "$DOCKERHUB_USER/testbackend26:$VERSION" ./backend-src
-          docker build -t "$DOCKERHUB_USER/testfrontend26:latest" -t "$DOCKERHUB_USER/testfrontend26:$VERSION" ./frontend-src
+          docker build -t "$DOCKERHUB_USER/testbackend26:latest" -t "$DOCKERHUB_USER/testbackend26:$VERSION" ./backend
+          docker build -t "$DOCKERHUB_USER/testfrontend26:latest" -t "$DOCKERHUB_USER/testfrontend26:$VERSION" ./frontend
         '''
       }
     }
@@ -60,6 +56,22 @@ pipeline {
           docker push "$DOCKERHUB_USER/testbackend26:$VERSION"
           docker push "$DOCKERHUB_USER/testfrontend26:latest"
           docker push "$DOCKERHUB_USER/testfrontend26:$VERSION"
+        '''
+      }
+    }
+
+    stage('Sync deploy checkout') {
+      steps {
+        sh '''
+          cd "$TESTENV_WORKDIR"
+          if [ ! -d .git ]; then
+            echo "WARNING: $TESTENV_WORKDIR is not a git checkout. Skipping compose/config sync."
+          elif [ -n "$(git status --porcelain)" ]; then
+            echo "WARNING: $TESTENV_WORKDIR has uncommitted changes. Skipping compose/config sync; images still deploy with the current files."
+          else
+            git fetch --prune origin main
+            git reset --hard origin/main
+          fi
         '''
       }
     }

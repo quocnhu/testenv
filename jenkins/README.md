@@ -93,14 +93,15 @@ make trigger      # first run activates the Generic Webhook Trigger
 
 Flow on a push to `main`:
 
-1. Checkout both repositories.
-2. Build backend and frontend images tagged `latest` and `build-<BUILD_NUMBER>`.
+1. Checkout the single monorepo (`GITHUB_REPO_URL`).
+2. Build `./backend` and `./frontend` images tagged `latest` and
+   `build-<BUILD_NUMBER>`.
 3. Push both tags to Docker Hub.
-4. `docker compose pull` and
+4. Sync the clean host deployment checkout and run `docker compose pull` +
    `up -d --wait --no-deps backend frontend nginx cloudflared certbot`.
 5. Health and `/api/hello` smoke test.
 
-GitHub webhook (add to **both** repositories):
+GitHub webhook (add to the single testenv repository):
 
 - Payload URL: `https://<APP_DOMAIN>/generic-webhook-trigger/invoke?token=<TESTENV_WEBHOOK_TOKEN>`
 - Content type: `application/json`
@@ -135,7 +136,8 @@ Jenkins side:
 
 The GitHub **repository** webhook is not a Jenkins setting, so the Jenkins CLI
 alone cannot create it. `scripts/create-github-webhook.sh` uses the GitHub API
-with `GITHUB_TOKEN` to create/update the hook on both repos:
+with `GITHUB_TOKEN` to create/update the hook on the repository named by
+`GITHUB_REPO_URL`:
 
 ```env
 GITHUB_TOKEN=...
@@ -156,70 +158,20 @@ Add these in **Manage Jenkins → Credentials → System → Global credentials*
 - Docker Hub: **optional**. The `testenv-ci` job reuses the host Docker config
   mounted via `DOCKER_CONFIG_DIR`. Add a `dockerhub` credential only if you
   remove that mount or use the SSH example.
-- GitHub: a personal access token only if the repos are private.
+- GitHub: a personal access token only if the repository is private.
 - Target server: an SSH username/private key for remote deployments.
 
 ## Example pipeline
 
-A copyable version is in `Jenkinsfile.example`:
+Example pipelines live in the same folder:
 
-```groovy
-pipeline {
-  agent any
+- `Jenkinsfile.example` checks out the monorepo, builds `./backend` and
+  `./frontend`, pushes both images and deploys over SSH.
+- `Jenkinsfile.local-deploy.example` builds the same images and deploys to the
+  local Compose stack at `$TESTENV_WORKDIR`.
 
-  environment {
-    DOCKERHUB_USER = 'nquocnhu95it'
-    IMAGE_TAG = "${env.BUILD_NUMBER}"
-  }
-
-  stages {
-    stage('Checkout') {
-      steps {
-        dir('backend-src') {
-          git url: 'https://github.com/quocnhu/testbackend26.git', branch: 'main'
-        }
-        dir('frontend-src') {
-          git url: 'https://github.com/quocnhu/testfrontend26.git', branch: 'main'
-        }
-      }
-    }
-
-    stage('Build and push backend') {
-      steps {
-        sh 'docker build -t $DOCKERHUB_USER/testbackend26:$IMAGE_TAG ./backend-src'
-        withCredentials([usernamePassword(credentialsId: 'dockerhub', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
-          sh 'echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin'
-          sh 'docker push $DOCKERHUB_USER/testbackend26:$IMAGE_TAG'
-        }
-      }
-    }
-
-    stage('Build and push frontend') {
-      steps {
-        sh 'docker build -t $DOCKERHUB_USER/testfrontend26:$IMAGE_TAG ./frontend-src'
-        withCredentials([usernamePassword(credentialsId: 'dockerhub', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
-          sh 'echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin'
-          sh 'docker push $DOCKERHUB_USER/testfrontend26:$IMAGE_TAG'
-        }
-      }
-    }
-
-    stage('Deploy') {
-      steps {
-        sshagent(['deploy-key']) {
-          sh '''
-            ssh -o StrictHostKeyChecking=no deploy@target-host \
-              "cd /path/to/testenv && BACKEND_TAG=$IMAGE_TAG docker compose pull backend && docker compose up -d backend"
-          '''
-        }
-      }
-    }
-  }
-}
-```
-
-Adjust repository URLs, credential IDs, target host and paths to match the
-destination.
+Both default to `https://github.com/quocnhu/testenv.git`; adjust the URL,
+credentials, host and paths for your environment.
 
 ## Exposing Jenkins to the internet
 

@@ -9,18 +9,13 @@ pipeline {
   stages {
     stage('Checkout') {
       steps {
-        dir('backend-src') {
-          git url: 'https://github.com/quocnhu/testbackend26.git', branch: 'main'
-        }
-        dir('frontend-src') {
-          git url: 'https://github.com/quocnhu/testfrontend26.git', branch: 'main'
-        }
+        git url: 'https://github.com/quocnhu/testenv.git', branch: 'main'
       }
     }
 
     stage('Build and push backend') {
       steps {
-        sh 'docker build -t $DOCKERHUB_USER/testbackend26:$IMAGE_TAG ./backend-src'
+        sh 'docker build -t $DOCKERHUB_USER/testbackend26:$IMAGE_TAG ./backend'
         withCredentials([usernamePassword(credentialsId: 'dockerhub', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
           sh 'echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin'
           sh 'docker push $DOCKERHUB_USER/testbackend26:$IMAGE_TAG'
@@ -30,7 +25,7 @@ pipeline {
 
     stage('Build and push frontend') {
       steps {
-        sh 'docker build -t $DOCKERHUB_USER/testfrontend26:$IMAGE_TAG ./frontend-src'
+        sh 'docker build -t $DOCKERHUB_USER/testfrontend26:$IMAGE_TAG ./frontend'
         withCredentials([usernamePassword(credentialsId: 'dockerhub', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
           sh 'echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin'
           sh 'docker push $DOCKERHUB_USER/testfrontend26:$IMAGE_TAG'
@@ -42,6 +37,10 @@ pipeline {
       steps {
         sh '''
           cd "$TESTENV_WORKDIR"
+          if [ -d .git ] && [ -z "$(git status --porcelain)" ]; then
+            git fetch --prune origin main
+            git reset --hard origin/main
+          fi
           BACKEND_TAG=$IMAGE_TAG FRONTEND_TAG=$IMAGE_TAG docker compose pull backend frontend
           BACKEND_TAG=$IMAGE_TAG FRONTEND_TAG=$IMAGE_TAG docker compose \
             up -d --wait --wait-timeout 180 --no-deps backend frontend nginx cloudflared certbot
