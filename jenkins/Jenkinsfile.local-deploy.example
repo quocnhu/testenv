@@ -37,9 +37,11 @@ pipeline {
       steps {
         sh '''
           cd "$TESTENV_WORKDIR"
-          if [ -d .git ] && [ -z "$(git status --porcelain)" ]; then
+          if [ -d .git ] && [ -z "$(git status --porcelain)" ] && [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ]; then
             git fetch --prune origin main
-            git reset --hard origin/main
+            if [ "$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 0)" = "0" ]; then
+              git reset --hard origin/main
+            fi
           fi
           BACKEND_TAG=$IMAGE_TAG FRONTEND_TAG=$IMAGE_TAG docker compose pull backend frontend
           BACKEND_TAG=$IMAGE_TAG FRONTEND_TAG=$IMAGE_TAG docker compose \

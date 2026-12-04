@@ -68,9 +68,15 @@ pipeline {
             echo "WARNING: $TESTENV_WORKDIR is not a git checkout. Skipping compose/config sync."
           elif [ -n "$(git status --porcelain)" ]; then
             echo "WARNING: $TESTENV_WORKDIR has uncommitted changes. Skipping compose/config sync; images still deploy with the current files."
+          elif [ "$(git rev-parse --abbrev-ref HEAD)" != "main" ]; then
+            echo "WARNING: $TESTENV_WORKDIR is not on the main branch. Skipping compose/config sync."
           else
             git fetch --prune origin main
-            git reset --hard origin/main
+            if [ "$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 0)" != "0" ]; then
+              echo "WARNING: $TESTENV_WORKDIR has commits not pushed to origin/main. Skipping compose/config sync."
+            else
+              git reset --hard origin/main
+            fi
           fi
         '''
       }
