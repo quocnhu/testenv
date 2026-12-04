@@ -19,7 +19,10 @@ if [ "$(git rev-parse --abbrev-ref HEAD)" != "main" ]; then
   exit 0
 fi
 
-git fetch --prune origin main
+if ! git fetch --prune origin main; then
+  echo "WARNING: could not fetch origin/main. Skipping compose/config sync."
+  exit 0
+fi
 
 if [ "$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 0)" != "0" ]; then
   echo "WARNING: $TESTENV_WORKDIR has commits not pushed to origin/main. Skipping compose/config sync."
