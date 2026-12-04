@@ -16,6 +16,7 @@ Minimal no-database demo:
 
 - The application stack is running: `backend`, `frontend`, `nginx`, `cloudflared` and `jenkins` are healthy.
 - Cloudflare was rebuilt cleanly: the old tunnels and stale DNS records were removed, then a fresh `testenv` tunnel (`d7aade90-72a6-488a-a98d-0af4e16480ac`) was created with apex/www CNAMEs and ingress `http://nginx:80`. Public health/API return 200. Backups are in `/tmp/cloudflare-dns-backup-*.json` and `~/.cloudflared/backup-*`.
+- A Cloudflare WAF allowlist protects the webhook: account IP list `github_webhooks` (GitHub `hooks` CIDRs from `https://api.github.com/meta`) and custom rule `GitHub webhook allowlist` block non-GitHub IPs for `/generic-webhook-trigger/` and `/github-webhook/`. Manual requests from the host return 403; use `./scripts/trigger-jenkins.sh` for manual builds.
 - Cloudflare is enabled (`DEPLOY_CLOUDFLARE=true`); `certbot` and `cloudflared` remain in the optional `cloudflare` Compose profile.
 - Jenkins is running at `http://192.168.100.200:8081/` with the new YAML pipeline job `testenv-ci`; the Generic Webhook Trigger is active.
 - GitHub is pending: `GITHUB_TOKEN` is empty, `quocnhu/testenv` does not exist yet, and `testbackend26` / `testfrontend26` still exist.

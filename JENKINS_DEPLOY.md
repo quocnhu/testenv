@@ -123,6 +123,25 @@ GITHUB_TOKEN=...
 The token needs classic `admin:repo_hook` (or `repo`) scope, or fine-grained
 **Webhooks: read/write** access. Jenkins only triggers for `refs/heads/main`.
 
+### Cloudflare WAF allowlist
+
+The zone has an account-level IP list named `github_webhooks` containing the
+GitHub hook ranges from `https://api.github.com/meta` (`hooks`), plus a custom
+WAF rule:
+
+```text
+((http.request.uri.path contains "/generic-webhook-trigger/")
+ or (http.request.uri.path contains "/github-webhook/"))
+and not (ip.src in $github_webhooks)
+```
+
+Action: **Block**. Non-GitHub requests therefore get a Cloudflare 403 before
+nginx. Use `./scripts/trigger-jenkins.sh` for manual builds; a manual `curl`
+to the public webhook URL will be blocked by design.
+
+GitHub occasionally changes its hook ranges. Refresh the list from
+`https://api.github.com/meta` if webhook deliveries start failing with 403.
+
 ## Cloudflare (optional)
 
 Cloudflare is optional. The `cloudflared` and `certbot` services are in the

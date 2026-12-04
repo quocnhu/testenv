@@ -83,7 +83,8 @@ Add this to the single testenv repository:
 
 `TESTENV_WEBHOOK_TOKEN` is stored in `testenv/.env`. nginx only proxies the
 webhook paths (`/generic-webhook-trigger/`, `/github-webhook/`); the Jenkins UI
-stays LAN-only.
+stays LAN-only. Cloudflare WAF also blocks non-GitHub source IPs for those
+paths using the `github_webhooks` IP list (from `https://api.github.com/meta`).
 
 The GitHub **repository** webhook is not a Jenkins setting. Use the GitHub API
 with `GITHUB_TOKEN`:

@@ -347,7 +347,9 @@ push the monorepo and install the webhook in one step:
 
 `TESTENV_WEBHOOK_TOKEN` is in `.env`. Only the webhook paths
 (`/generic-webhook-trigger/`, `/github-webhook/`) are proxied to Jenkins by
-nginx; the Jenkins UI stays LAN-only.
+nginx; the Jenkins UI stays LAN-only. A Cloudflare WAF rule allows only the
+GitHub hook IP ranges from `https://api.github.com/meta` to reach those paths;
+manual requests get a Cloudflare 403.
 
 Jenkins credentials can also be added from the CLI:
 
