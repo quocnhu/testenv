@@ -392,7 +392,7 @@ Backend (internal):
 - `GET /` → `{ "message": "Hello World from NestJS" }`
 - `GET /hello` → `{ "message": "Hello World from NestJS 👋", "timestamp": "..." }`
 - `GET /countdown` → `{ "label": "Booking hold expires in", "durationSeconds": 600, "serverTime": "...", "expiresAt": "..." }`
-- `GET /weather?lat=10.8231&lon=106.6297` → current Open-Meteo conditions for the coordinates (defaults to Ho Chi Minh City)
+- `GET /weather?city=hcm` → current Open-Meteo conditions (`hcm` default, `hanoi`; raw `lat`/`lon` also accepted)
 - `GET /drive/files` → `{ "files": [{ "name", "size", "contentType", "createdAt", "url", "backendPath" }] }`
 - `POST /drive/upload` → multipart field `file` (PNG/JPEG/WebP/GIF, max 10 MB)
 - `GET /drive/files/:name` → raw image bytes

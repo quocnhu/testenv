@@ -27,14 +27,8 @@ interface WeatherResponse {
 }
 
 const LOCATIONS = [
-  {
-    id: 'hcm',
-    name: 'Ho Chi Minh City',
-    latitude: 10.8231,
-    longitude: 106.6297,
-  },
-  { id: 'hanoi', name: 'Hanoi', latitude: 21.0278, longitude: 105.8342 },
-  { id: 'danang', name: 'Da Nang', latitude: 16.0544, longitude: 108.2022 },
+  { id: 'hcm', name: 'Ho Chi Minh City' },
+  { id: 'hanoi', name: 'Hanoi' },
 ] as const;
 
 function formatObserved(iso: string, timeZone: string): string {
@@ -73,10 +67,7 @@ export function WeatherCard() {
     setError(null);
 
     try {
-      const query = new URLSearchParams({
-        lat: String(location.latitude),
-        lon: String(location.longitude),
-      });
+      const query = new URLSearchParams({ city: location.id });
       const response = await fetch(`${WEATHER_ENDPOINT}?${query}`, {
         cache: 'no-store',
       });
@@ -133,8 +124,7 @@ export function WeatherCard() {
       <div className="request-line weather-endpoint">
         <span className="method">GET</span>
         <code className="endpoint">
-          {WEATHER_ENDPOINT}?lat={location.latitude}&amp;lon=
-          {location.longitude}
+          {WEATHER_ENDPOINT}?city={location.id}
         </code>
       </div>
 

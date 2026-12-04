@@ -1,8 +1,9 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { describeWeatherCode } from './weather-code';
+import { WEATHER_LOCATIONS } from './weather-locations';
 
-const DEFAULT_LATITUDE = 10.8231;
-const DEFAULT_LONGITUDE = 106.6297;
+const DEFAULT_LATITUDE = WEATHER_LOCATIONS.hcm.latitude;
+const DEFAULT_LONGITUDE = WEATHER_LOCATIONS.hcm.longitude;
 const CACHE_TTL_MS = 60_000;
 
 interface OpenMeteoResponse {
@@ -54,8 +55,8 @@ export class WeatherService {
   >();
 
   async getCurrent(
-    latitude = DEFAULT_LATITUDE,
-    longitude = DEFAULT_LONGITUDE,
+    latitude: number = DEFAULT_LATITUDE,
+    longitude: number = DEFAULT_LONGITUDE,
   ): Promise<WeatherResult> {
     const cacheKey = `${latitude.toFixed(3)},${longitude.toFixed(3)}`;
     const cached = this.cache.get(cacheKey);

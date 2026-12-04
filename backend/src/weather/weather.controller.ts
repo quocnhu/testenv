@@ -1,4 +1,8 @@
 import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
+import {
+  findWeatherLocation,
+  WEATHER_LOCATIONS,
+} from './weather-locations';
 import { WeatherService } from './weather.service';
 
 function coordinate(
@@ -27,7 +31,26 @@ export class WeatherController {
   constructor(private readonly weatherService: WeatherService) {}
 
   @Get()
-  current(@Query('lat') lat?: string, @Query('lon') lon?: string) {
+  current(
+    @Query('city') city?: string,
+    @Query('lat') lat?: string,
+    @Query('lon') lon?: string,
+  ) {
+    if (city !== undefined && city.trim() !== '') {
+      const location = findWeatherLocation(city);
+
+      if (!location) {
+        throw new BadRequestException(
+          `city must be one of: ${Object.keys(WEATHER_LOCATIONS).join(', ')}`,
+        );
+      }
+
+      return this.weatherService.getCurrent(
+        location.latitude,
+        location.longitude,
+      );
+    }
+
     return this.weatherService.getCurrent(
       coordinate(lat, 'lat', -90, 90),
       coordinate(lon, 'lon', -180, 180),
