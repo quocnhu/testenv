@@ -28,22 +28,6 @@ echo "Checking GitHub token..."
 api https://api.github.com/user >/dev/null
 echo "Token is valid."
 
-if [ "${DELETE_OLD_REPOS:-true}" = "true" ]; then
-  for repo in "${OLD_REPOS[@]}"; do
-    status="$(curl -s -o /dev/null -w '%{http_code}' \
-      -X DELETE \
-      -H "Authorization: Bearer $GITHUB_TOKEN" \
-      -H "Accept: application/vnd.github+json" \
-      "https://api.github.com/repos/$OWNER/$repo")"
-    case "$status" in
-      204) echo "deleted $OWNER/$repo" ;;
-      404) echo "$OWNER/$repo does not exist" ;;
-      403) echo "WARNING: cannot delete $OWNER/$repo (token needs delete_repo scope)" ;;
-      *)   echo "WARNING: delete $OWNER/$repo returned HTTP $status" ;;
-    esac
-  done
-fi
-
 echo "Ensuring $OWNER/$REPO_NAME exists..."
 if api "https://api.github.com/repos/$OWNER/$REPO_NAME" >/dev/null 2>&1; then
   echo "$OWNER/$REPO_NAME already exists"
@@ -64,6 +48,22 @@ git -c credential.helper='!f() { echo username=x-access-token; echo "password=$G
 echo "Configuring GitHub webhook..."
 if ! ./scripts/create-github-webhook.sh; then
   echo "WARNING: webhook setup failed (token needs admin:repo_hook or Webhooks write)."
+fi
+
+if [ "${DELETE_OLD_REPOS:-true}" = "true" ]; then
+  for repo in "${OLD_REPOS[@]}"; do
+    status="$(curl -s -o /dev/null -w '%{http_code}' \
+      -X DELETE \
+      -H "Authorization: Bearer $GITHUB_TOKEN" \
+      -H "Accept: application/vnd.github+json" \
+      "https://api.github.com/repos/$OWNER/$repo")"
+    case "$status" in
+      204) echo "deleted $OWNER/$repo" ;;
+      404) echo "$OWNER/$repo does not exist" ;;
+      403) echo "WARNING: cannot delete $OWNER/$repo (token needs delete_repo scope)" ;;
+      *)   echo "WARNING: delete $OWNER/$repo returned HTTP $status" ;;
+    esac
+  done
 fi
 
 echo
