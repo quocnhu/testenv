@@ -26,10 +26,7 @@ interface WeatherResponse {
   fetchedAt: string;
 }
 
-const LOCATIONS = [
-  { id: 'hcm', name: 'Ho Chi Minh City' },
-  { id: 'hanoi', name: 'Hanoi' },
-] as const;
+const LOCATIONS = [{ id: 'hcm', name: 'Ho Chi Minh City' }] as const;
 
 function formatObserved(iso: string, timeZone: string): string {
   const date = new Date(iso);

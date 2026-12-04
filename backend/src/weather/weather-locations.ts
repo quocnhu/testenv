@@ -5,12 +5,6 @@ export const WEATHER_LOCATIONS = {
     latitude: 10.8231,
     longitude: 106.6297,
   },
-  hanoi: {
-    id: 'hanoi',
-    name: 'Hanoi',
-    latitude: 21.0278,
-    longitude: 105.8342,
-  },
 } as const;
 
 export type WeatherLocationId = keyof typeof WEATHER_LOCATIONS;

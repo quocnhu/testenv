@@ -75,7 +75,7 @@ secrets. Locally, run `./publish.sh` from the testenv root.
 - `GET /`
 - `GET /hello`
 - `GET /countdown`
-- `GET /weather?city=hcm` — current Open-Meteo conditions (`hcm`, `hanoi`, or raw `lat`/`lon`)
+- `GET /weather?city=hcm` — current Open-Meteo conditions for Ho Chi Minh City (or raw `lat`/`lon`)
 - `GET /drive/files` — list uploaded pictures
 - `POST /drive/upload` — multipart `file` (PNG/JPEG/WebP/GIF, max 10 MB)
 - `GET /drive/files/:name` — raw picture bytes
