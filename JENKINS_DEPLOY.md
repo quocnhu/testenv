@@ -12,11 +12,12 @@ Quick reference for the testenv CI/CD setup. The same details are in
 - Jenkins job: `testenv-ci`
 - Pipeline: `jenkins/pipelines/testenv-ci.yaml` (YAML, Pipeline As YAML plugin)
 - Jenkins configuration: `jenkins/casc/jenkins.yaml` (Configuration as Code)
-- The YAML pipeline has been validated by a real Jenkins build; it reached
-  the checkout stage. The checkout fails until the new GitHub repository is
-  created and pushed.
-- GitHub webhook: pending; `GITHUB_TOKEN` is empty and the new repository does
-  not exist yet.
+- Build **#10 SUCCESS** (2026-12-04): checkout, build, push `latest` +
+  `build-10`, deploy and smoke test all passed.
+- GitHub repository `quocnhu/testenv` exists and the old split repositories
+  were deleted.
+- GitHub webhook exists on `quocnhu/testenv`; the webhook token is stored in
+  the Jenkins job and in `testenv/.env`.
 - Cloudflare: the old tunnels and DNS records were removed, then a fresh
   `testenv` tunnel was created with apex/www CNAMEs and ingress
   `http://nginx:80`. Public health/API return 200. `DEPLOY_CLOUDFLARE=true`

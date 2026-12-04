@@ -19,7 +19,8 @@ Minimal no-database demo:
 - A Cloudflare WAF allowlist protects the webhook: account IP list `github_webhooks` (GitHub `hooks` CIDRs from `https://api.github.com/meta`) and custom rule `GitHub webhook allowlist` block non-GitHub IPs for `/generic-webhook-trigger/` and `/github-webhook/`. Manual requests from the host return 403; use `./scripts/trigger-jenkins.sh` for manual builds.
 - Cloudflare is enabled (`DEPLOY_CLOUDFLARE=true`); `certbot` and `cloudflared` remain in the optional `cloudflare` Compose profile.
 - Jenkins is running at `http://192.168.100.200:8081/` with the new YAML pipeline job `testenv-ci`; the Generic Webhook Trigger is active.
-- GitHub is pending: `GITHUB_TOKEN` is empty, `quocnhu/testenv` does not exist yet, and `testbackend26` / `testfrontend26` still exist.
+- GitHub: `quocnhu/testenv` exists (public), the webhook is configured, and the old `testbackend26` / `testfrontend26` repositories were deleted.
+- Jenkins build **#10 SUCCESS** built/pushed `latest` + `build-10`, deployed the stack, and passed the smoke test.
 
 ## Required env
 
@@ -36,7 +37,7 @@ Minimal no-database demo:
 - `certbot` and `cloudflared` are optional and only start with `docker compose --profile cloudflare ...`.
 - `jenkins` is a LAN-only CI/CD service built from `jenkins/Dockerfile`; it publishes `${JENKINS_BIND_IP}:${JENKINS_PORT}` (default `192.168.100.200:8081`), keeps jobs in `testenv_jenkins_home`, mounts `/var/run/docker.sock` and the host `DOCKER_CONFIG_DIR`, and installs the plugins in `jenkins/plugins.txt` (including Pipeline As YAML, Configuration as Code and Generic Webhook Trigger). Admin credentials and URL come from `jenkins/casc/jenkins.yaml`; there is no Groovy init script.
 - `testenv-ci` pipeline (`jenkins/pipelines/testenv-ci.yaml`, created with `./scripts/create-jenkins-job.sh`): GitHub push → checkout the single `GITHUB_REPO_URL` repository → build `./backend` and `./frontend` (`latest` + `build-<N>`) → push to Docker Hub → sync the clean host checkout (`$TESTENV_WORKDIR`) → `docker compose pull` + `up -d --wait --no-deps backend frontend nginx` → health/API smoke test.
-- The YAML pipeline was validated by a real Jenkins build; it reached the checkout stage. The checkout fails until the new GitHub repository exists.
+- The YAML pipeline completed a full build (#10 SUCCESS): checkout, both image builds, Docker Hub push (`latest` + `build-10`), deploy and smoke test passed.
 - nginx proxies only `/generic-webhook-trigger/` and `/github-webhook/` to Jenkins (POST only, 25 MB body). Webhook: `https://<APP_DOMAIN>/generic-webhook-trigger/invoke?token=<TESTENV_WEBHOOK_TOKEN>`; Jenkins filters `refs/heads/main`.
 - Repo layout: the project is a single monorepo. The old split repositories (`testbackend26`, `testfrontend26`) are no longer used by Jenkins.
 - Volumes: `testenv_certbot_conf`, `testenv_drive_data`, `testenv_jenkins_home`.
