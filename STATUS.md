@@ -20,7 +20,7 @@ Minimal no-database demo:
 - Cloudflare is enabled (`DEPLOY_CLOUDFLARE=true`); `certbot` and `cloudflared` remain in the optional `cloudflare` Compose profile.
 - Jenkins is running at `http://192.168.100.200:8081/` with the new YAML pipeline job `testenv-ci`; the Generic Webhook Trigger is active.
 - GitHub: `quocnhu/testenv` exists (public), the webhook is configured, and the old `testbackend26` / `testfrontend26` repositories were deleted.
-- Jenkins build **#10 SUCCESS** built/pushed `latest` + `build-10`, deployed the stack, and passed the smoke test.
+- Jenkins builds **#10 and #13 SUCCESS** built/pushed `latest` + `build-<N>`, deployed the stack, and passed the smoke test. The GitHub webhook was switched from `form` to `application/json` so Jenkins receives the push `ref`.
 
 ## Required env
 

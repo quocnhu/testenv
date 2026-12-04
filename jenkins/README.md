@@ -77,7 +77,8 @@ for a LAN-only deploy.
 Add this to the single testenv repository:
 
 - Payload URL: `https://<APP_DOMAIN>/generic-webhook-trigger/invoke?token=<TESTENV_WEBHOOK_TOKEN>`
-- Content type: `application/json`
+- Content type: `application/json` (required; `form` makes the GenericTrigger
+  resolve an empty `ref`)
 - Event: **Just the push event**
 - Jenkins only accepts `refs/heads/main`
 

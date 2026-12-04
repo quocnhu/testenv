@@ -12,12 +12,14 @@ Quick reference for the testenv CI/CD setup. The same details are in
 - Jenkins job: `testenv-ci`
 - Pipeline: `jenkins/pipelines/testenv-ci.yaml` (YAML, Pipeline As YAML plugin)
 - Jenkins configuration: `jenkins/casc/jenkins.yaml` (Configuration as Code)
-- Build **#10 SUCCESS** (2026-12-04): checkout, build, push `latest` +
-  `build-10`, deploy and smoke test all passed.
+- Builds **#10 and #13 SUCCESS** (2026-12-04): checkout, build, push `latest` +
+  `build-<N>`, deploy and smoke test all passed.
 - GitHub repository `quocnhu/testenv` exists and the old split repositories
   were deleted.
-- GitHub webhook exists on `quocnhu/testenv`; the webhook token is stored in
-  the Jenkins job and in `testenv/.env`.
+- GitHub webhook exists on `quocnhu/testenv` and now uses
+  `Content-Type: application/json`; the webhook token is stored in the Jenkins
+  job and in `testenv/.env`. With the old `form` content type Jenkins received
+  an empty `ref` and returned `triggered:false`.
 - Cloudflare: the old tunnels and DNS records were removed, then a fresh
   `testenv` tunnel was created with apex/www CNAMEs and ingress
   `http://nginx:80`. Public health/API return 200. `DEPLOY_CLOUDFLARE=true`
